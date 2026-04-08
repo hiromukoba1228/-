@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>型番・年式検索ツール</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Hiragino Sans', 'Yu Gothic', sans-serif;
+      background: #f0f4f8;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      min-height: 100vh;
+      padding: 40px 16px;
+    }
+    .container {
+      background: #fff;
+      border-radius: 12px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+      padding: 32px;
+      width: 100%;
+      max-width: 600px;
+    }
+    h1 {
+      font-size: 1.4rem;
+      color: #1a2e4a;
+      margin-bottom: 24px;
+      text-align: center;
+      border-bottom: 2px solid #3b82f6;
+      padding-bottom: 12px;
+    }
+    .form-group {
+      margin-bottom: 16px;
+    }
+    label {
+      display: block;
+      font-size: 0.85rem;
+      color: #555;
+      margin-bottom: 6px;
+      font-weight: bold;
+    }
+    input {
+      width: 100%;
+      padding: 10px 14px;
+      border: 1px solid #d1d5db;
+      border-radius: 8px;
+      font-size: 1rem;
+      transition: border-color 0.2s;
+    }
+    input:focus {
+      outline: none;
+      border-color: #3b82f6;
+      box-shadow: 0 0 0 3px rgba(59,130,246,0.15);
+    }
+    button {
+      width: 100%;
+      padding: 12px;
+      background: #3b82f6;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      font-size: 1rem;
+      font-weight: bold;
+      cursor: pointer;
+      margin-top: 8px;
+      transition: background 0.2s;
+    }
+    button:hover { background: #2563eb; }
+    .result {
+      margin-top: 24px;
+    }
+    .result-card {
+      background: #f0f9ff;
+      border: 1px solid #bae6fd;
+      border-radius: 10px;
+      padding: 20px;
+    }
+    .result-card h2 {
+      font-size: 1rem;
+      color: #0369a1;
+      margin-bottom: 14px;
+    }
+    .result-row {
+      display: flex;
+      align-items: baseline;
+      padding: 8px 0;
+      border-bottom: 1px solid #e0f2fe;
+    }
+    .result-row:last-child { border-bottom: none; }
+    .result-label {
+      font-size: 0.8rem;
+      color: #64748b;
+      width: 90px;
+      flex-shrink: 0;
+    }
+    .result-value {
+      font-size: 1rem;
+      color: #1e293b;
+      font-weight: 500;
+    }
+    .badge {
+      display: inline-block;
+      background: #dbeafe;
+      color: #1d4ed8;
+      border-radius: 6px;
+      padding: 2px 10px;
+      font-size: 0.9rem;
+      font-weight: bold;
+    }
+    .error {
+      background: #fff1f2;
+      border: 1px solid #fecdd3;
+      border-radius: 10px;
+      padding: 16px;
+      color: #be123c;
+      text-align: center;
+      font-size: 0.95rem;
+    }
+    .hint {
+      font-size: 0.75rem;
+      color: #94a3b8;
+      margin-top: 4px;
+    }
+    .multi-result {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+  <h1>型番・年式 検索ツール</h1>
+
+  <div class="form-group">
+    <label for="modelNo">型番</label>
+    <input type="text" id="modelNo" placeholder="例: 364" autocomplete="off">
+    <div class="hint">数字を入力してください</div>
+  </div>
+  <div class="form-group">
+    <label for="year">年式</label>
+    <input type="text" id="year" placeholder="例: 1999.6 または 2003" autocomplete="off">
+    <div class="hint">例: 1999.6 / 2003.5（空欄の場合は型番のみで検索）</div>
+  </div>
+
+  <button onclick="search()">検索</button>
+
+  <div class="result" id="result"></div>
+</div>
+
+<script>
+// ============================================================
+// データ定義
+// 年式範囲: { from: "YYYY.M", to: "YYYY.M" or null(開放) }
+// ============================================================
+const records = [
+  // ----- KOBA社 -----
+  {
+    会社名: "KOBA社", プラン: "A",
+    年式From: "1990.1", 年式To: "2000.12",
+    型番: ["12", "99", "34", "56", "78", "66", "100"],
+    道具1: "筆記用具・リュックサック", 道具2: "A4用紙", 道具3: "消しゴム"
+  },
+  {
+    会社名: "KOBA社", プラン: "B",
+    年式From: "2001.1", 年式To: null,
+    型番: ["122"],
+    道具1: "筆記用具・リュックサック", 道具2: "クレヨン", 道具3: "無し"
+  },
+  {
+    会社名: "KOBA社", プラン: "C",
+    年式From: "1993.2", 年式To: "2001.4",
+    型番: ["166", "188", "210", "232"],
+    道具1: "参考書・ノート", 道具2: "鉛筆（※留意事項あり）", 道具3: "AQUOS"
+  },
+  {
+    会社名: "KOBA社", プラン: "C",
+    年式From: "2001.5", 年式To: null,
+    型番: ["254", "276"],
+    道具1: "参考書・ノート", 道具2: "シャープペンシル", 道具3: "アイパッド"
+  },
+  {
+    会社名: "KOBA社", プラン: "C",
+    年式From: "2001.5", 年式To: null,
+    型番: ["298", "320", "342"],
+    道具1: "参考書・ノート", 道具2: "シャープペンシル", 道具3: "docomo"
+  },
+  {
+    会社名: "KOBA社", プラン: "D",
+    年式From: "1999.1", 年式To: null,
+    型番: ["364"],
+    道具1: "マイク", 道具2: "鉛筆", 道具3: "galaxy"
+  },
+  {
+    会社名: "KOBA社", プラン: "E-1",
+    年式From: "2000.2", 年式To: "2003.1",
+    型番: ["408", "507", "430"],
+    道具1: "お弁当箱・お箸", 道具2: "鉛筆", 道具3: "エクスペリア"
+  },
+  {
+    会社名: "KOBA社", プラン: "E-1",
+    年式From: "2003.2", 年式To: "2013.11",
+    型番: ["452", "474", "496"],
+    道具1: "お弁当箱・お箸", 道具2: "鉛筆", 道具3: "OPPO"
+  },
+  {
+    会社名: "KOBA社", プラン: "E-2",
+    年式From: "2013.1", 年式To: "2013.11",
+    型番: ["518", "540"],
+    道具1: "お弁当箱・お箸", 道具2: "鉛筆", 道具3: "アイパッド"
+  },
+  {
+    会社名: "KOBA社", プラン: "E-2",
+    年式From: "2013.12", 年式To: "2020.11",
+    型番: ["562"],
+    道具1: "スプーン", 道具2: "パソコンケース", 道具3: "キーボード"
+  },
+  {
+    会社名: "KOBA社", プラン: "E-2",
+    年式From: "2020.12", 年式To: null,
+    型番: ["584"],
+    道具1: "スプーン", 道具2: "Macbook", 道具3: "タッチパッド"
+  },
+
+  // ----- HIRO社 -----
+  {
+    会社名: "HIRO社", プラン: "F",
+    年式From: "2022.2", 年式To: null,
+    型番: ["628"],
+    道具1: "スプーン", 道具2: "パソコンホルダ", 道具3: ""
+  },
+  {
+    会社名: "HIRO社", プラン: "G",
+    年式From: "2022.2", 年式To: null,
+    型番: ["650", "652"],
+    道具1: "無し", 道具2: "鉛筆", 道具3: ""
+  },
+  {
+    会社名: "HIRO社", プラン: "H-1",
+    年式From: "2000.4", 年式To: "2005.0",
+    型番: ["694"],
+    道具1: "フォーク", 道具2: "鉛筆", 道具3: "Macbook"
+  },
+  {
+    会社名: "HIRO社", プラン: "H-1",
+    年式From: "2005.2", 年式To: null,
+    型番: ["716", "899"],
+    道具1: "フォーク", 道具2: "鉛筆", 道具3: "Windows"
+  },
+  {
+    会社名: "HIRO社", プラン: "H-2",
+    年式From: "2025.2", 年式To: null,
+    型番: ["738"],
+    道具1: "フォーク", 道具2: "スマートフォン（鉛筆でも対応可・要確認）", 道具3: ""
+  },
+  {
+    会社名: "HIRO社", プラン: "H-2",
+    年式From: "2022.2", 年式To: null,
+    型番: ["760"],
+    道具1: "フォーク", 道具2: "スマートフォン（鉛筆でも対応可・要確認）", 道具3: ""
+  },
+
+  // ----- その他 -----
+  {
+    会社名: "", プラン: "I",
+    年式From: "2005.2", 年式To: null,
+    型番: ["804"],
+    道具1: "割りばし", 道具2: "鉛筆", 道具3: "タッチパッド"
+  },
+  {
+    会社名: "", プラン: "I",
+    年式From: "2005.2", 年式To: null,
+    型番: ["826"],
+    道具1: "割りばし", 道具2: "鉛筆", 道具3: "モバイルバッテリー"
+  },
+  {
+    会社名: "", プラン: "",
+    年式From: "2025.2", 年式To: null,
+    型番: ["848"],
+    道具1: "新幹線", 道具2: "モバイルバッテリー", 道具3: ""
+  },
+  {
+    会社名: "", プラン: "J",
+    年式From: "2027.5", 年式To: null,
+    型番: ["870"],
+    道具1: "タクシー", 道具2: "コンセント", 道具3: ""
+  }
+];
+
+// "YYYY.M" -> 数値 (例: 1999.6 -> 19990600)
+function parseDate(str) {
+  if (!str) return null;
+  const parts = str.split(".");
+  const y = parseInt(parts[0], 10);
+  const m = parts[1] !== undefined ? parseInt(parts[1], 10) : 0;
+  return y * 100 + m;
+}
+
+function inRange(yearStr, fromStr, toStr) {
+  if (!yearStr) return true; // 年式未入力なら範囲チェックしない
+  const val = parseDate(yearStr);
+  const from = parseDate(fromStr);
+  const to = toStr ? parseDate(toStr) : null;
+  if (val < from) return false;
+  if (to !== null && val > to) return false;
+  return true;
+}
+
+function search() {
+  const modelInput = document.getElementById("modelNo").value.trim();
+  const yearInput  = document.getElementById("year").value.trim();
+  const resultDiv  = document.getElementById("result");
+
+  if (!modelInput) {
+    resultDiv.innerHTML = '<div class="error">型番を入力してください。</div>';
+    return;
+  }
+
+  const hits = records.filter(r => {
+    const modelMatch = r.型番.includes(modelInput);
+    const yearMatch  = inRange(yearInput || null, r.年式From, r.年式To);
+    return modelMatch && yearMatch;
+  });
+
+  if (hits.length === 0) {
+    resultDiv.innerHTML = '<div class="error">該当するデータが見つかりませんでした。<br>型番または年式を確認してください。</div>';
+    return;
+  }
+
+  const cards = hits.map(h => {
+    const rows = [
+      { label: "会社名",   value: h.会社名 || "（未設定）" },
+      { label: "プラン",   value: h.プラン || "（未設定）",  badge: true },
+      { label: "年式範囲", value: h.年式From + "〜" + (h.年式To || "現在") },
+      { label: "道具1",    value: h.道具1 || "—" },
+      { label: "道具2",    value: h.道具2 || "—" },
+      { label: "道具3",    value: h.道具3 || "—" }
+    ];
+    const rowsHtml = rows.map(r =>
+      `<div class="result-row">
+        <span class="result-label">${r.label}</span>
+        <span class="result-value">${r.badge ? `<span class="badge">${r.value}</span>` : r.value}</span>
+      </div>`
+    ).join("");
+    return `<div class="result-card"><h2>検索結果</h2>${rowsHtml}</div>`;
+  }).join("");
+
+  resultDiv.innerHTML = `<div class="multi-result">${cards}</div>`;
+}
+
+// Enterキー対応
+document.addEventListener("keydown", function(e) {
+  if (e.key === "Enter") search();
+});
+</script>
+</body>
+</html>
